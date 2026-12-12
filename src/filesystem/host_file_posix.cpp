@@ -54,7 +54,7 @@ int MoveReplace(const std::filesystem::path& from, const std::filesystem::path& 
 }
 
 int MoveNoReplace(const std::filesystem::path& from, const std::filesystem::path& to) {
-#if defined(__linux__)
+#if defined(__linux__) && !defined(__ANDROID__)
   if (renameat2(AT_FDCWD, from.c_str(), AT_FDCWD, to.c_str(), RENAME_NOREPLACE) == 0) {
     return 0;
   }
