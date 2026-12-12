@@ -34,15 +34,14 @@ jobs:
           sdkmanager --install "platform-tools" "platforms;android-35" "build-tools;35.0.0"
           yes | sdkmanager --licenses
 
-      - name: Download matching NDK r31 Beta 1
+      - name: Install stable Android NDK r28.2
         run: |
-          curl -fL --retry 3 "https://dl.google.com/android/repository/android-ndk-r31-beta1-linux-x86_64.zip" -o "$RUNNER_TEMP/ndk-r31.zip"
-          unzip -q "$RUNNER_TEMP/ndk-r31.zip" -d "$RUNNER_TEMP"
-          test -d "$RUNNER_TEMP/android-ndk-r31-beta1"
+          sdkmanager --install "ndk;28.2.13676358"
+          test -d "$ANDROID_HOME/ndk/28.2.13676358"
 
       - name: Package ARM64 C++ runtime
         run: |
-          NDK="$RUNNER_TEMP/android-ndk-r31-beta1"
+          NDK="$ANDROID_HOME/ndk/28.2.13676358"
           CXX_RUNTIME="$NDK/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++_shared.so"
           test -s "$CXX_RUNTIME" || {
             echo "::error::Android NDK libc++_shared.so was not found."
