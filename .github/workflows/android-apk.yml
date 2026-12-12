@@ -87,16 +87,26 @@ jobs:
           NDK="$ANDROID_HOME/ndk/29.0.14206865"
           LLVM_NM="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-nm"
           JNI="local/android-app/app/src/main/jniLibs/arm64-v8a"
+          RUNTIME="$JNI/libc++_shared.so"
+          test -s "$RUNTIME"
+          DEFINED="$(mktemp)"
+          trap 'rm -f "$DEFINED"' EXIT
+          "$LLVM_NM" -D --defined-only "$RUNTIME" | awk '{print $NF}' | sort -u > "$DEFINED"
+
+          # Check actual dynamic-linker resolution, not merely whether a symbol
+          # is undefined in an individual DSO. libc++_shared may provide it.
           SYMBOLS="_ZNSt6__ndk132__atomic_notify_all_global_tableEPKv _ZNSt6__ndk123__atomic_monitor_globalEPKv _ZNSt6__ndk126__atomic_wait_global_tableEPKvi _ZNSt6__ndk119__thread_local_dataEv"
           for symbol in $SYMBOLS; do
             for so in "$JNI"/*.so; do
-              if "$LLVM_NM" -D --undefined-only "$so" 2>/dev/null | grep -Fq "$symbol"; then
-                echo "::error file=$so::Unresolved libc++ atomic symbol remains: $symbol"
-                exit 1
+              if "$LLVM_NM" -D --undefined-only "$so" 2>/dev/null | awk '{print $NF}' | grep -Fxq "$symbol"; then
+                if ! grep -Fxq "$symbol" "$DEFINED"; then
+                  echo "::error file=$so::Unresolved libc++ symbol is not exported by packaged libc++_shared.so: $symbol"
+                  exit 1
+                fi
               fi
             done
           done
-          echo "No unresolved NDK libc++ atomic-wait symbols remain."
+          echo "All checked libc++ symbols are resolvable from the packaged NDK runtime."
 
       - name: Verify Android project inputs
         run: |
