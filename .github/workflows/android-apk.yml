@@ -49,7 +49,7 @@ jobs:
             -DCMAKE_INSTALL_PREFIX="$GITHUB_WORKSPACE/out/android-arm64-install" \
             -DREXGLUE_BUILD_TESTS=OFF \
             -DREXGLUE_ENABLE_TRACY=OFF \
-            -DREXGLUE_ENABLE_PERF_COUNTERS=OFF
+            -DREXGLUE_ENABLE_PERF_COUNTERS=ON
 
       - name: Build native SDK and install ARM64 libraries
         run: |
