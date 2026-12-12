@@ -31,12 +31,12 @@ jobs:
 
       - name: Install Android SDK packages
         run: |
-          sdkmanager --install "platform-tools" "platforms;android-35" "build-tools;35.0.0" "ndk;28.2.13676358"
+          sdkmanager --install "platform-tools" "platforms;android-35" "build-tools;35.0.0" "ndk;31.0.16996043"
           yes | sdkmanager --licenses
 
       - name: Package ARM64 C++ runtime
         run: |
-          NDK="$ANDROID_HOME/ndk/28.2.13676358"
+          NDK="$ANDROID_HOME/ndk/31.0.16996043"
           CXX_RUNTIME="$NDK/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++_shared.so"
           test -s "$CXX_RUNTIME" || {
             echo "::error::Android NDK libc++_shared.so was not found."
@@ -45,6 +45,16 @@ jobs:
           mkdir -p local/android-app/app/src/main/jniLibs/arm64-v8a
           install -m 0644 "$CXX_RUNTIME" local/android-app/app/src/main/jniLibs/arm64-v8a/libc++_shared.so
           file local/android-app/app/src/main/jniLibs/arm64-v8a/libc++_shared.so
+          LLVM_NM="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-nm"
+          REQUIRED_SYMBOL="_ZNSt6__ndk132_atomic_notify_all_global_tableEPKv"
+          "$LLVM_NM" -D --defined-only local/android-app/app/src/main/jniLibs/arm64-v8a/libc++_shared.so | grep -F "$REQUIRED_SYMBOL" || {
+            echo "::error::Selected libc++_shared.so does not export the C++ symbol required by librexxam.so."
+            exit 1
+          }
+          "$LLVM_NM" -D --undefined-only local/android-app/app/src/main/jniLibs/arm64-v8a/librexxam.so | grep -F "$REQUIRED_SYMBOL" || {
+            echo "::error::Expected unresolved symbol was not found in librexxam.so; review the native runtime requirements."
+            exit 1
+          }
 
       - name: Verify Android project inputs
         run: |
