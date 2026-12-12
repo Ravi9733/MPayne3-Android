@@ -11,7 +11,9 @@ permissions:
 
 jobs:
   build-apk:
-    runs-on: ubuntu-24.04-arm
+    # AAPT2 bundled by the Android Gradle Plugin is Linux x86-64.
+    # The packaged game JNI libraries remain ARM64 and are not rebuilt here.
+    runs-on: ubuntu-24.04
     steps:
       - name: Checkout
         uses: actions/checkout@v4
