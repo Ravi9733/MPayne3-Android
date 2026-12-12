@@ -28,6 +28,7 @@ target_sources(
           module_group.cpp
           path.cpp
           path_settings.cpp
+          perf_settings.cpp
           process_control.cpp
           driver_context.cpp
           driver_select.cpp
