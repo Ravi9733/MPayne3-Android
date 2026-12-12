@@ -8,7 +8,6 @@ permissions:
 
 jobs:
   build-apk:
-    # Use GitHub-hosted Linux ARM64 runner for native Android ARM64 tooling.
     runs-on: ubuntu-24.04-arm
     steps:
       - name: Checkout
@@ -21,7 +20,9 @@ jobs:
           java-version: '21'
 
       - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@v4
+        with:
+          packages: ''
 
       - name: Install Android SDK packages
         run: |
@@ -31,7 +32,7 @@ jobs:
       - name: Verify Android project inputs
         run: |
           test -f local/android-app/gradlew || {
-            echo "::error::local/android-app/gradlew is missing. The Termux Android app project has not been committed to this repository."
+            echo "::error::local/android-app/gradlew is missing. Select the rexglue-android-port branch when running this workflow."
             exit 1
           }
           test -f local/android-app/app/src/main/AndroidManifest.xml
