@@ -2,6 +2,9 @@ name: Android APK (Max Payne 3)
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - rexglue-android-port
 
 permissions:
   contents: read
