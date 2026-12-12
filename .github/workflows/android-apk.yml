@@ -11,12 +11,14 @@ permissions:
 
 jobs:
   build-apk:
-    # AAPT2 bundled by the Android Gradle Plugin is Linux x86-64.
-    # The packaged game JNI libraries remain ARM64 and are not rebuilt here.
+    # Android native SDK libraries are rebuilt for ARM64 with one NDK/STL.
+    # Gradle/AAPT2 runs on x86-64; packaged JNI libraries target ARM64.
     runs-on: ubuntu-24.04
     steps:
-      - name: Checkout
+      - name: Checkout with native dependencies
         uses: actions/checkout@v4
+        with:
+          submodules: recursive
 
       - name: Set up Java
         uses: actions/setup-java@v4
@@ -29,53 +31,79 @@ jobs:
         with:
           packages: ''
 
-      - name: Install Android SDK packages
+      - name: Install Android SDK and NDK
         run: |
-          sdkmanager --install "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+          sdkmanager --install "platform-tools" "platforms;android-35" "build-tools;35.0.0" "cmake;3.31.6" "ndk;29.0.14206865"
           yes | sdkmanager --licenses
+          test -s "$ANDROID_HOME/ndk/29.0.14206865/build/cmake/android.toolchain.cmake"
 
-      - name: Install stable Android NDK r28.2
+      - name: Configure native ReXGlue for Android ARM64
         run: |
-          sdkmanager --install "ndk;28.2.13676358"
-          test -d "$ANDROID_HOME/ndk/28.2.13676358"
+          NDK="$ANDROID_HOME/ndk/29.0.14206865"
+          cmake -S . -B out/android-arm64-build -G Ninja \
+            -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI=arm64-v8a \
+            -DANDROID_PLATFORM=android-21 \
+            -DANDROID_STL=c++_shared \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_INSTALL_PREFIX="$GITHUB_WORKSPACE/out/android-arm64-install" \
+            -DREXGLUE_BUILD_TESTS=OFF \
+            -DREXGLUE_ENABLE_TRACY=OFF \
+            -DREXGLUE_ENABLE_PERF_COUNTERS=OFF
 
-      - name: Package ARM64 C++ runtime
+      - name: Build native SDK and install ARM64 libraries
         run: |
-          NDK="$ANDROID_HOME/ndk/28.2.13676358"
+          cmake --build out/android-arm64-build --target install --parallel 2
+          test -d out/android-arm64-install/lib
+          find out/android-arm64-install -type f -name '*.so' -print
+
+      - name: Package matching ARM64 libraries and C++ runtime
+        run: |
+          set -euo pipefail
+          NDK="$ANDROID_HOME/ndk/29.0.14206865"
+          JNI="local/android-app/app/src/main/jniLibs/arm64-v8a"
+          INSTALL="out/android-arm64-install"
+          mkdir -p "$JNI"
+
+          # Replace the SDK libraries as a set so their C++ ABI matches the same NDK.
+          find "$INSTALL" -type f -name '*.so' -exec cp -f {} "$JNI/" \;
           CXX_RUNTIME="$NDK/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++_shared.so"
-          test -s "$CXX_RUNTIME" || {
-            echo "::error::Android NDK libc++_shared.so was not found."
-            exit 1
-          }
-          mkdir -p local/android-app/app/src/main/jniLibs/arm64-v8a
-          install -m 0644 "$CXX_RUNTIME" local/android-app/app/src/main/jniLibs/arm64-v8a/libc++_shared.so
-          file local/android-app/app/src/main/jniLibs/arm64-v8a/libc++_shared.so
+          test -s "$CXX_RUNTIME"
+          install -m 0644 "$CXX_RUNTIME" "$JNI/libc++_shared.so"
+
+          for lib in librexxam.so librexbase.so librexppc.so librexkernel.so librexapp.so librexxbdm.so librexgpu-xenos-vulkan.so; do
+            test -s "$JNI/$lib" || {
+              echo "::error::Native Android build did not produce $lib"
+              exit 1
+            }
+          done
+          test -s "$JNI/libmain.so"
+          test -s "$JNI/libSDL3.so"
+          file "$JNI"/*.so
+
+      - name: Audit Android C++ atomic symbols
+        run: |
+          set -euo pipefail
+          NDK="$ANDROID_HOME/ndk/29.0.14206865"
           LLVM_NM="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-nm"
-          REQUIRED_SYMBOL="_ZNSt6__ndk132_atomic_notify_all_global_tableEPKv"
-          "$LLVM_NM" -D --defined-only local/android-app/app/src/main/jniLibs/arm64-v8a/libc++_shared.so | grep -F "$REQUIRED_SYMBOL" || {
-            echo "::error::Selected libc++_shared.so does not export the C++ symbol required by librexxam.so."
-            exit 1
-          }
-          "$LLVM_NM" -D --undefined-only local/android-app/app/src/main/jniLibs/arm64-v8a/librexxam.so | grep -F "$REQUIRED_SYMBOL" || {
-            echo "::error::Expected unresolved symbol was not found in librexxam.so; review the native runtime requirements."
-            exit 1
-          }
+          JNI="local/android-app/app/src/main/jniLibs/arm64-v8a"
+          SYMBOLS="_ZNSt6__ndk132__atomic_notify_all_global_tableEPKv _ZNSt6__ndk123__atomic_monitor_globalEPKv _ZNSt6__ndk126__atomic_wait_global_tableEPKvi _ZNSt6__ndk119__thread_local_dataEv"
+          for symbol in $SYMBOLS; do
+            for so in "$JNI"/*.so; do
+              if "$LLVM_NM" -D --undefined-only "$so" 2>/dev/null | grep -Fq "$symbol"; then
+                echo "::error file=$so::Unresolved libc++ atomic symbol remains: $symbol"
+                exit 1
+              fi
+            done
+          done
+          echo "No unresolved NDK libc++ atomic-wait symbols remain."
 
       - name: Verify Android project inputs
         run: |
-          test -f local/android-app/gradlew || {
-            echo "::error::local/android-app/gradlew is missing. Select the rexglue-android-port branch when running this workflow."
-            exit 1
-          }
+          test -f local/android-app/gradlew
           test -f local/android-app/app/src/main/AndroidManifest.xml
-          test -s local/android-app/app/src/main/jniLibs/arm64-v8a/libc++_shared.so || {
-            echo "::error::ARM64 libc++_shared.so is missing."
-            exit 1
-          }
-          test -d local/android-app/app/src/main/jniLibs/arm64-v8a || {
-            echo "::error::Prebuilt ARM64 JNI libraries are missing."
-            exit 1
-          }
+          test -s local/android-app/app/src/main/jniLibs/arm64-v8a/libc++_shared.so
+          test -s local/android-app/app/src/main/jniLibs/arm64-v8a/libmain.so
 
       - name: Build debug APK
         working-directory: local/android-app
@@ -83,11 +111,13 @@ jobs:
           chmod +x ./gradlew
           ./gradlew --no-daemon assembleDebug -PEXCLUDE_NATIVE_LIBS
 
-      - name: Verify APK contains ARM64 C++ runtime
+      - name: Verify APK native payload
         run: |
           APK="$(find local/android-app/app/build/outputs/apk/debug -maxdepth 1 -name '*.apk' -print -quit)"
           test -n "$APK"
           unzip -l "$APK" | grep -E 'lib/arm64-v8a/libc\+\+_shared\.so'
+          unzip -l "$APK" | grep -E 'lib/arm64-v8a/librexxam\.so'
+          unzip -l "$APK" | grep -E 'lib/arm64-v8a/libmain\.so'
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
