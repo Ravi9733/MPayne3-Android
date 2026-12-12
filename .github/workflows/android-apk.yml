@@ -31,12 +31,12 @@ jobs:
 
       - name: Install Android SDK packages
         run: |
-          sdkmanager --install "platform-tools" "platforms;android-35" "build-tools;35.0.0" "ndk;31.0.16996043"
+          sdkmanager --install "platform-tools" "platforms;android-35" "build-tools;35.0.0" "ndk;31.0.16996043-beta1"
           yes | sdkmanager --licenses
 
       - name: Package ARM64 C++ runtime
         run: |
-          NDK="$ANDROID_HOME/ndk/31.0.16996043"
+          NDK="$ANDROID_HOME/ndk/31.0.16996043-beta1"
           CXX_RUNTIME="$NDK/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++_shared.so"
           test -s "$CXX_RUNTIME" || {
             echo "::error::Android NDK libc++_shared.so was not found."
