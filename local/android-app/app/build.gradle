@@ -64,3 +64,5 @@ android {
 dependencies {
     implementation fileTree(include: ['*.jar'], dir: 'libs')
 }
+
+// Android CI packages the verified ARM64 libc++ runtime separately.
