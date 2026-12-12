@@ -702,6 +702,14 @@ Result<NativeWindow> SDL3UIDriver::GetNativeWindow() const {
   NativeWindow result;
   result.sdl = s.window;
   const SDL_PropertiesID props = SDL_GetWindowProperties(s.window);
+#if REX_PLATFORM_ANDROID
+  if (void* android_window =
+          SDL_GetPointerProperty(props, SDL_PROP_WINDOW_ANDROID_WINDOW_POINTER, nullptr)) {
+    result.type = NativeWindow::Type::kAndroid;
+    result.window = android_window;
+    return result;
+  }
+#endif
   if (void* hwnd = SDL_GetPointerProperty(props, SDL_PROP_WINDOW_WIN32_HWND_POINTER, nullptr)) {
     result.type = NativeWindow::Type::kWin32;
     result.window = hwnd;

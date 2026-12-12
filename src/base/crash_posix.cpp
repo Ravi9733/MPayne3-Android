@@ -20,7 +20,9 @@
 #include <cstring>
 #include <format>
 
+#if !REX_PLATFORM_ANDROID
 #include <execinfo.h>
+#endif
 #include <pthread.h>
 #include <signal.h>
 #include <sys/mman.h>
@@ -43,7 +45,9 @@ namespace rex::platform {
 namespace {
 
 constexpr size_t kAltStackSize = size_t{128} * 1024;
+#if !REX_PLATFORM_ANDROID
 constexpr int kBacktraceFrames = 32;
+#endif
 constexpr u32 kMaxRepeatedFaults = 64;
 constexpr u32 kReportWatchdogSeconds = 10;
 constexpr std::array kReporterSignals = {SIGSEGV, SIGILL, SIGBUS, SIGFPE, SIGABRT};
@@ -356,16 +360,20 @@ std::string_view DescribeCode(u64 address, std::span<char> out) {
 }
 
 void LogBacktrace() {
+#if !REX_PLATFORM_ANDROID
   void* frames[kBacktraceFrames] = {};
   const int count = backtrace(frames, kBacktraceFrames);
   for (int i = 0; i < count; ++i) {
     WriteBacktraceFrame(static_cast<u32>(i), reinterpret_cast<u64>(frames[i]));
   }
+#endif
 }
 
 [[nodiscard]] Result<void> InstallPlatform() {
+#if !REX_PLATFORM_ANDROID
   void* primed = nullptr;
   backtrace(&primed, 1);
+#endif
   for (size_t i = 0; i < kReporterSignals.size(); ++i) {
     struct sigaction current{};
     if (sigaction(kReporterSignals[i], nullptr, &current) != 0) {

@@ -11,6 +11,7 @@ target_sources(
           byte_swap.cpp
           cli_arg_list.cpp
           clock.cpp
+          android.cpp
           crash.cpp
           exception_handler.cpp
           hash.cpp
@@ -105,6 +106,34 @@ if (WIN32)
             utf8_win.cpp
   )
   target_compile_definitions(rexbase PUBLIC NOMINMAX WIN32_LEAN_AND_MEAN)
+elseif (ANDROID)
+  target_sources(
+    rexbase
+    PRIVATE clock_posix.cpp
+            dbg_posix.cpp
+            dynlib_posix.cpp
+            crash_posix.cpp
+            exception_handler_posix.cpp
+            fiber_android.cpp
+            instance_lock_posix.cpp
+            log_sink_posix.cpp
+            mapped_memory_posix.cpp
+            memory_posix.cpp
+            platform/console_posix.cpp
+            platform/env_posix.cpp
+            platform/file_posix.cpp
+            process_resources_posix.cpp
+            relaunch_posix.cpp
+            socket_posix.cpp
+            system_posix.cpp
+            threading_posix.cpp
+            utf8_posix.cpp
+            platform/locale_posix.cpp
+  )
+  set_source_files_properties(
+    exception_handler_posix.cpp fiber_android.cpp
+    PROPERTIES SKIP_PRECOMPILE_HEADERS ON
+  )
 elseif (UNIX)
   # Linux and macOS share the POSIX sources.
   target_sources(
@@ -166,6 +195,8 @@ target_include_directories(
 
 if (APPLE)
   target_link_libraries(rexbase PRIVATE pthread)
+elseif (ANDROID)
+  target_link_libraries(rexbase PRIVATE dl)
 elseif (UNIX)
   target_link_libraries(rexbase PRIVATE pthread rt dl)
 endif ()
