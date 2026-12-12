@@ -31,8 +31,20 @@ jobs:
 
       - name: Install Android SDK packages
         run: |
-          sdkmanager --install "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+          sdkmanager --install "platform-tools" "platforms;android-35" "build-tools;35.0.0" "ndk;28.2.13676358"
           yes | sdkmanager --licenses
+
+      - name: Package ARM64 C++ runtime
+        run: |
+          NDK="$ANDROID_HOME/ndk/28.2.13676358"
+          CXX_RUNTIME="$NDK/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++_shared.so"
+          test -s "$CXX_RUNTIME" || {
+            echo "::error::Android NDK libc++_shared.so was not found."
+            exit 1
+          }
+          mkdir -p local/android-app/app/src/main/jniLibs/arm64-v8a
+          install -m 0644 "$CXX_RUNTIME" local/android-app/app/src/main/jniLibs/arm64-v8a/libc++_shared.so
+          file local/android-app/app/src/main/jniLibs/arm64-v8a/libc++_shared.so
 
       - name: Verify Android project inputs
         run: |
@@ -41,6 +53,10 @@ jobs:
             exit 1
           }
           test -f local/android-app/app/src/main/AndroidManifest.xml
+          test -s local/android-app/app/src/main/jniLibs/arm64-v8a/libc++_shared.so || {
+            echo "::error::ARM64 libc++_shared.so is missing."
+            exit 1
+          }
           test -d local/android-app/app/src/main/jniLibs/arm64-v8a || {
             echo "::error::Prebuilt ARM64 JNI libraries are missing."
             exit 1
@@ -51,6 +67,12 @@ jobs:
         run: |
           chmod +x ./gradlew
           ./gradlew --no-daemon assembleDebug -PEXCLUDE_NATIVE_LIBS
+
+      - name: Verify APK contains ARM64 C++ runtime
+        run: |
+          APK="$(find local/android-app/app/build/outputs/apk/debug -maxdepth 1 -name '*.apk' -print -quit)"
+          test -n "$APK"
+          unzip -l "$APK" | grep -E 'lib/arm64-v8a/libc\+\+_shared\.so'
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
