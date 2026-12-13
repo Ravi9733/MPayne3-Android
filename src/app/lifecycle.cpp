@@ -7,6 +7,10 @@
 #include <thread>
 #include <vector>
 
+#if defined(__ANDROID__)
+#include <android/log.h>
+#endif
+
 #include <rex/app/app.h>
 #include <rex/platform/process.h>
 #include <rex/platform/thread.h>
@@ -85,6 +89,11 @@ void ResetTeardown() {}
 }  // namespace
 
 void RequestShutdown(i32 exit_code) {
+#if defined(__ANDROID__)
+  __android_log_print(ANDROID_LOG_WARN, "MP3_SHUTDOWN_TRACE",
+                      "RequestShutdown code=%d caller=%p",
+                      exit_code, __builtin_return_address(0));
+#endif
   u64 expected = 0;
   g_request.compare_exchange_strong(expected, kRequestedBit | static_cast<u32>(exit_code));
   std::lock_guard lock(g_state_mutex);
@@ -129,9 +138,22 @@ void InstallSignalHandlers() {
   g_signal_thread = platform::Spawn("Shutdown Signals", [set, stop](const std::stop_token&) {
     for (;;) {
       int received = 0;
-      if (sigwait(&set, &received) != 0 || stop->load()) {
+      int wait_result = sigwait(&set, &received);
+      if (wait_result != 0) {
         return;
       }
+      if (stop->load()) {
+#if defined(__ANDROID__)
+        __android_log_print(ANDROID_LOG_WARN, "MP3_SHUTDOWN_TRACE",
+                            "Signal %d received during signal-thread teardown",
+                            received);
+#endif
+        return;
+      }
+#if defined(__ANDROID__)
+      __android_log_print(ANDROID_LOG_ERROR, "MP3_SHUTDOWN_TRACE",
+                          "Shutdown signal received: %d", received);
+#endif
       RequestShutdown(0);
     }
   });

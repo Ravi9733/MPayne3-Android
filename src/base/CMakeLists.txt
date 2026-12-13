@@ -211,7 +211,7 @@ if (WIN32)
   target_link_libraries(rexbase PRIVATE winmm ws2_32)
 elseif (ANDROID)
   # Android's bionic libc provides iconv; there is no separate libiconv.
-  # Android API 28 is selected by the Android toolchain in this build.
+  # Android API 28+ provides iconv through Bionic libc.
 else ()
   find_package(Iconv REQUIRED)
   target_link_libraries(rexbase PUBLIC Iconv::Iconv)

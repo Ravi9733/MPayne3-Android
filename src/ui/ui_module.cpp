@@ -48,6 +48,7 @@ void UIModule::Disconnect() {
   // Destroy the UI system and its selected driver while the module providers are
   // still loaded. Deferring driver destruction until dlclose can call virtual
   // methods through an already-unloaded SDL/UI module and crash during shutdown.
+  // Also handle driver instances when Init failed before ModuleGroup marks us inited.
   Shutdown();
   settings_->Unregister(system_->GetSettings());
   logger_->RemoveCategories(log::kUILog);

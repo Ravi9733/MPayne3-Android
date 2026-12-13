@@ -1,3 +1,6 @@
+#if defined(__ANDROID__)
+#include <unistd.h>
+#endif
 #include <rex/app/app.h>
 #include <rex/path_settings.h>
 
@@ -397,8 +400,13 @@ Result<void> App::Init(const CLIArgList& args) {
       if (auto pinned = REX_PATHS().config_file.Set(SettingLayer::kRuntime, file); !pinned) {
         REXLOG_WARN("{}", pinned.error().GetDescription());
       }
+#if defined(__ANDROID__)
+      const bool config_file_exists = ::access(file.c_str(), F_OK) == 0;
+#else
       std::error_code exists;
-      if (std::filesystem::exists(file, exists)) {
+      const bool config_file_exists = std::filesystem::exists(file, exists);
+#endif
+      if (config_file_exists) {
         if (auto loaded = settings.Load(file, SettingLayer::kFile); !loaded) {
           REXLOG_WARN("{}, so the config file is ignored", loaded.error().GetDescription());
         }

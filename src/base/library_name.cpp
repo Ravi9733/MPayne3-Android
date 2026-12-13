@@ -3,6 +3,9 @@
 #include <format>
 #include <string>
 #include <system_error>
+#if defined(__ANDROID__)
+#include <unistd.h>
+#endif
 
 #include <rex/platform.h>
 #include <rex/platform/dynlib.h>
@@ -48,10 +51,17 @@ std::filesystem::path FindLibraryFile(const std::filesystem::path& file_name,
     folders.push_back(executable);
   }
   for (const std::filesystem::path& folder : folders) {
+    const std::filesystem::path candidate = folder / file_name;
+#if defined(__ANDROID__)
+    // Android APK native libraries are resolved by the linker using
+    // their soname; the APK virtual path is not a normal filesystem path.
+    return file_name;
+#else
     std::error_code ec;
-    if (std::filesystem::exists(folder / file_name, ec)) {
-      return folder / file_name;
+    if (std::filesystem::exists(candidate, ec)) {
+      return candidate;
     }
+#endif
   }
   return {};
 }
